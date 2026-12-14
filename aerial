@@ -76,16 +76,17 @@ play() {
 	mpv --no-config --really-quiet --no-audio --fullscreen --wayland-app-id=aerial \
 		--hwdec=auto-safe --panscan=1.0 --cursor-autohide=always --osd-level=0 \
 		--stop-screensaver=no --no-input-default-bindings \
-		--input-conf="$SHARE/input.conf" \
+		--input-conf="$SHARE/input.conf" --script="$SHARE/aerial.lua" \
 		--tls-verify=yes --tls-ca-file="$CA" "$src"
 }
 
 case ${1:-} in
 start)
 	[ -f "$RUN" ] && kill -0 "$(cat "$RUN")" 2>/dev/null && exit 0
+	# The loop runs while the pid file exists, so `stop` ends it by removing the
+	# file even if it lands between two clips.
 	(
-		trap 'exit 0' TERM
-		while :; do
+		while [ -f "$RUN" ]; do
 			play
 			[ $? -eq "$QUIT" ] && break
 		done
@@ -95,10 +96,14 @@ start)
 	;;
 stop)
 	[ -f "$RUN" ] || exit 0
-	pid=$(cat "$RUN")
+	# Opening the fullscreen player moves focus, which Hyprland follows with a
+	# cursor warp that hypridle reads as the user coming back: it fires
+	# on-resume within a second of on-timeout. A real return that soon is
+	# indistinguishable and harmless to ignore; the next one stops it.
+	age=$(($(date +%s) - $(stat -c %Y "$RUN")))
+	[ "$age" -lt "${AERIAL_GRACE:-2}" ] && exit 0
 	rm -f "$RUN"
-	pkill -TERM -P "$pid" 2>/dev/null
-	kill "$pid" 2>/dev/null
+	pkill -f -- '--wayland-app-id=aerial' 2>/dev/null
 	exit 0
 	;;
 fetch)
