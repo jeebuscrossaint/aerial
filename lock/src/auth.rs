@@ -9,9 +9,9 @@ const SERVICE: &str = "hyprlock";
 pub fn check(user: &str, password: &str) -> Result<(), String> {
 	let conv = Conversation::with_credentials(user, password);
 	let mut ctx = Context::new(SERVICE, Some(user), conv).map_err(|e| e.to_string())?;
-	ctx.authenticate(Flag::NONE).map_err(|e| e.to_string())?;
-	ctx.acct_mgmt(Flag::NONE).map_err(|e| e.to_string())?;
-	Ok(())
+	// Authentication only, as hyprlock does: the hyprlock service has no
+	// account section, so acct_mgmt falls to /etc/pam.d/other and is denied.
+	ctx.authenticate(Flag::NONE).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

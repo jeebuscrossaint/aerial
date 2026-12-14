@@ -91,6 +91,13 @@ fn main() {
 
 fn run() -> Result<(), String> {
 	let video = std::env::args().nth(1);
+	// A typo must not lock the screen: anything that is not an existing file
+	// is refused before the lock is taken.
+	if let Some(v) = &video {
+		if v.starts_with('-') || !std::path::Path::new(v).is_file() {
+			return Err(format!("not a video file: {v}\nusage: aerial-lock [video]"));
+		}
+	}
 	let conn = Connection::connect_to_env().map_err(|e| e.to_string())?;
 	let (globals, event_queue) = registry_queue_init::<App>(&conn).map_err(|e| e.to_string())?;
 	let qh = event_queue.handle();

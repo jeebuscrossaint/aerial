@@ -8,6 +8,7 @@ have played. Any key or click stops it.
 make install            # to ~/.local; PREFIX=/usr/local for system-wide
 aerial fetch            # download all 78 clips (~25 GB); `aerial fetch 10` for fewer
 aerial start            # try it; any key or click stops it
+aerial lock             # lock the screen with an aerial playing behind the clock
 ```
 
 Downloaded clips play from disk. With none downloaded for the time of day, it
@@ -32,6 +33,22 @@ listener {
     on-resume = aerial stop
 }
 ```
+
+## aerial-lock
+
+`aerial lock` runs `aerial-lock`, a macOS-style screen locker (Rust, in
+`lock/`) that plays the clip inside the lock itself: date, big clock, name and
+a password pill over the video. It locks through ext-session-lock-v1, so the
+compositor keeps the session locked if it ever dies, and only a PAM success
+unlocks (the `hyprlock` PAM service). Point hypridle's `lock_cmd` at it:
+
+```
+general {
+    lock_cmd = pidof hyprlock aerial-lock || aerial lock
+}
+```
+
+Building it needs Rust, libmpv, PAM and SF Pro (`apple-fonts`).
 
 ## Notes
 
