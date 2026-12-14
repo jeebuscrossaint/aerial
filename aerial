@@ -113,7 +113,12 @@ stop)
 lock)
 	# Hyprland maps no new window while the session is locked, so the player
 	# has to be on screen first; then the see-through hyprlock shows it.
+	# It goes on an empty workspace: a fullscreen window (a game) is drawn
+	# above special workspaces, and would show through the lock instead. If
+	# the player fails, the lock shows an empty desktop, never your windows.
 	# Locks regardless after 4 s: the lock matters more than the backdrop.
+	back=$(hyprctl activeworkspace -j 2>/dev/null | jq -r '.id // empty')
+	hyprctl dispatch 'hl.dsp.focus({ workspace = "empty" })' >/dev/null 2>&1
 	"$0" start
 	i=0
 	while [ "$i" -lt 40 ] && ! hyprctl clients -j 2>/dev/null | grep -q '"class": "aerial"'; do
@@ -124,6 +129,7 @@ lock)
 	hyprlock
 	rm -f "$RUN"
 	pkill -f -- '--wayland-app-id=aerial' 2>/dev/null
+	[ -n "$back" ] && hyprctl dispatch "hl.dsp.focus({ workspace = $back })" >/dev/null 2>&1
 	;;
 fetch)
 	n=${2:-all}
