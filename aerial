@@ -96,6 +96,9 @@ start)
 	;;
 stop)
 	[ -f "$RUN" ] || exit 0
+	# While locked it is the lock screen's backdrop: typing the password is
+	# input, but must not stop it (and uncover the windows behind the lock).
+	pidof hyprlock >/dev/null && exit 0
 	# Opening the fullscreen player moves focus, which Hyprland follows with a
 	# cursor warp that hypridle reads as the user coming back: it fires
 	# on-resume within a second of on-timeout. A real return that soon is
