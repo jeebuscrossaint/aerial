@@ -6,7 +6,7 @@ have played. Any key or click stops it.
 
 ```sh
 make install            # to ~/.local; PREFIX=/usr/local for system-wide
-aerial fetch            # download all 97 clips (~26 GB); `aerial fetch 10` for fewer
+aerial fetch            # download all 78 clips (~25 GB); `aerial fetch 10` for fewer
 aerial start            # try it; any key or click stops it
 ```
 
