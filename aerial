@@ -3,6 +3,7 @@
 #
 #   aerial start          play aerials fullscreen; any key, click or mouse move stops it
 #   aerial stop           stop playing (hypridle on-resume)
+#   aerial lock           lock with hyprlock over a playing aerial (hypridle lock_cmd)
 #   aerial fetch [N|all]  download clips for instant, offline play (default all)
 #
 # Day clips play from 07:00 to 19:00, night clips otherwise, and none repeats
@@ -109,6 +110,21 @@ stop)
 	pkill -f -- '--wayland-app-id=aerial' 2>/dev/null
 	exit 0
 	;;
+lock)
+	# Hyprland maps no new window while the session is locked, so the player
+	# has to be on screen first; then the see-through hyprlock shows it.
+	# Locks regardless after 4 s: the lock matters more than the backdrop.
+	"$0" start
+	i=0
+	while [ "$i" -lt 40 ] && ! hyprctl clients -j 2>/dev/null | grep -q '"class": "aerial"'; do
+		sleep 0.1
+		i=$((i + 1))
+	done
+	sleep 0.3 # let it settle into fullscreen
+	hyprlock
+	rm -f "$RUN"
+	pkill -f -- '--wayland-app-id=aerial' 2>/dev/null
+	;;
 fetch)
 	n=${2:-all}
 	total=$(wc -l <"$SHARE/videos.txt")
@@ -125,7 +141,7 @@ fetch)
 	echo "aerial: $(ls "$CACHE"/*.mov 2>/dev/null | wc -l)/$total clips in $CACHE"
 	;;
 *)
-	sed -n '3,6p' "$0" | sed 's/^# *//' >&2
+	sed -n '3,7p' "$0" | sed 's/^# *//' >&2
 	exit 2
 	;;
 esac
