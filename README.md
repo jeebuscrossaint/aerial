@@ -2,12 +2,16 @@
 
 Apple TV aerial videos as an idle screensaver on Hyprland, like macOS's Aerial.
 Day clips from 07:00 to 19:00, night clips after, no repeats until all of a kind
-have played. Clips stream from Apple the first time and are cached for next time.
+have played. Any key or click stops it.
 
 ```sh
 make install            # to ~/.local; PREFIX=/usr/local for system-wide
-aerial fetch 4          # optional: cache a few clips for offline/instant start
+aerial fetch            # download all 97 clips (~26 GB); `aerial fetch 10` for fewer
+aerial start            # try it; any key or click stops it
 ```
+
+Downloaded clips play from disk. With none downloaded for the time of day, it
+streams from Apple instead. An interrupted `fetch` resumes where it stopped.
 
 ## Hyprland
 
@@ -31,8 +35,7 @@ listener {
 
 ## Notes
 
-- Each 4K clip is about 270 MB. `AERIAL_CACHE_MAX` (default 8) caps the cache
-  in `~/.cache/aerial`.
+- Each 4K clip is about 270 MB; the full set is about 26 GB in `~/.cache/aerial`.
 - `sylvan.apple.com` is signed by Apple Root CA, which is not in the usual
   trust store. Downloads are verified against `apple-root-ca.pem`, Apple's root
   from https://www.apple.com/appleca/AppleIncRootCertificate.cer

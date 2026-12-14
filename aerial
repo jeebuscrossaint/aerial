@@ -1,14 +1,13 @@
 #!/bin/sh
 # aerial — Apple TV aerial videos as an idle screensaver on Hyprland.
 #
-#   aerial start      play aerials fullscreen until stopped (hypridle on-timeout)
-#   aerial stop       stop playing (hypridle on-resume)
-#   aerial fetch [N]  download N more videos for offline use (default 4)
+#   aerial start          play aerials fullscreen; any key, click or mouse move stops it
+#   aerial stop           stop playing (hypridle on-resume)
+#   aerial fetch [N|all]  download clips for instant, offline play (default all)
 #
 # Day clips play from 07:00 to 19:00, night clips otherwise, and none repeats
-# until every clip of that kind has played. A cached clip plays from disk;
-# otherwise it streams from Apple and is saved for next time, keeping at most
-# AERIAL_CACHE_MAX clips.
+# until every clip of that kind has played. Downloaded clips play from disk;
+# with none downloaded for the time of day, it streams from Apple instead.
 #
 # Apple serves these from a chain that ends at Apple Root CA, which is not in
 # the system trust store, so every download is verified against that root
@@ -17,10 +16,10 @@
 set -u
 
 URL=https://sylvan.apple.com/Aerials/2x/Videos
-CACHE_MAX=${AERIAL_CACHE_MAX:-8}
 CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/aerial
 STATE=${XDG_STATE_HOME:-$HOME/.local/state}/aerial
 RUN=${XDG_RUNTIME_DIR:-/tmp}/aerial.pid
+QUIT=4 # mpv's exit code when the viewer, not the end of a clip, stopped it
 
 here=$(dirname "$(readlink -f "$0")")
 for d in "$here" "$here/../share/aerial"; do
@@ -30,43 +29,54 @@ done
 CA=$SHARE/apple-root-ca.pem
 mkdir -p "$CACHE" "$STATE"
 
-# next -> a clip name for the current time of day, never repeating one until
-# all of that kind have played.
-next() {
+kind() {
 	h=$(date +%-H)
-	if [ "$h" -ge 7 ] && [ "$h" -lt 19 ]; then kind=day; else kind=night; fi
-	played=$STATE/played-$kind
+	if [ "$h" -ge 7 ] && [ "$h" -lt 19 ]; then echo day; else echo night; fi
+}
+
+# next <kind> <pool>: a clip from the pool (one name per line), never
+# repeating one until all of that kind have played.
+next() {
+	played=$STATE/played-$1
 	touch "$played"
-	left=$(awk -v k="$kind" '$1 == k { print $2 }' "$SHARE/videos.txt" | grep -vxF -f "$played")
+	left=$(printf '%s\n' "$2" | grep -vxF -f "$played")
 	if [ -z "$left" ]; then
 		: >"$played"
-		left=$(awk -v k="$kind" '$1 == k { print $2 }' "$SHARE/videos.txt")
+		left=$2
 	fi
 	clip=$(printf '%s\n' "$left" | shuf -n 1)
 	echo "$clip" >>"$played"
 	echo "$clip"
 }
 
-# save <clip>: download into the cache, then trim it to CACHE_MAX clips.
+all_of() { awk -v k="$1" '$1 == k { print $2 }' "$SHARE/videos.txt"; }
+
+# Downloaded clips of a kind, or nothing.
+cached_of() {
+	all_of "$1" | while read -r c; do [ -f "$CACHE/$c" ] && echo "$c"; done
+}
+
+# save <clip>: download into the cache. -C - resumes a .part left by an
+# interrupted run instead of starting over.
 save() {
-	[ -f "$CACHE/$1" ] && return
-	curl -sfL --cacert "$CA" -o "$CACHE/$1.part" "$URL/$1" && mv "$CACHE/$1.part" "$CACHE/$1"
-	rm -f "$CACHE/$1.part"
-	ls -t "$CACHE"/*.mov 2>/dev/null | tail -n +$((CACHE_MAX + 1)) | xargs -r rm -f
+	[ -f "$CACHE/$1" ] && return 0
+	curl -fL --cacert "$CA" -C - -o "$CACHE/$1.part" "$URL/$1" && mv "$CACHE/$1.part" "$CACHE/$1"
 }
 
 play() {
-	clip=$(next)
-	if [ -f "$CACHE/$clip" ]; then
-		src=$CACHE/$clip
+	k=$(kind)
+	pool=$(cached_of "$k")
+	if [ -n "$pool" ]; then
+		src=$CACHE/$(next "$k" "$pool")
 	else
-		src=$URL/$clip
-		save "$clip" &
+		src=$URL/$(next "$k" "$(all_of "$k")")
 	fi
-	# --no-config: the user's mpv setup (uosc, osd) has no place here.
+	# --no-config: the user's mpv setup (uosc, osd) has no place here. Any key,
+	# click or mouse movement quits with QUIT, which ends the loop below.
 	mpv --no-config --really-quiet --no-audio --fullscreen --wayland-app-id=aerial \
 		--hwdec=auto-safe --panscan=1.0 --cursor-autohide=always --osd-level=0 \
-		--no-input-default-bindings --input-vo-keyboard=no --stop-screensaver=no \
+		--stop-screensaver=no --no-input-default-bindings \
+		--input-conf="$SHARE/input.conf" \
 		--tls-verify=yes --tls-ca-file="$CA" "$src"
 }
 
@@ -75,7 +85,11 @@ start)
 	[ -f "$RUN" ] && kill -0 "$(cat "$RUN")" 2>/dev/null && exit 0
 	(
 		trap 'exit 0' TERM
-		while :; do play; done
+		while :; do
+			play
+			[ $? -eq "$QUIT" ] && break
+		done
+		rm -f "$RUN"
 	) &
 	echo $! >"$RUN"
 	;;
@@ -88,14 +102,19 @@ stop)
 	exit 0
 	;;
 fetch)
-	n=${2:-4}
+	n=${2:-all}
+	total=$(wc -l <"$SHARE/videos.txt")
+	[ "$n" = all ] && n=$total
 	i=0
-	while [ "$i" -lt "$n" ]; do
-		clip=$(next)
-		echo "aerial: $clip"
-		save "$clip"
-		i=$((i + 1))
+	awk '{ print $2 }' "$SHARE/videos.txt" | while read -r c; do
+		[ "$i" -ge "$n" ] && break
+		if [ ! -f "$CACHE/$c" ]; then
+			i=$((i + 1))
+			echo "aerial: [$i/$n] $c"
+			save "$c" || echo "aerial: failed: $c" >&2
+		fi
 	done
+	echo "aerial: $(ls "$CACHE"/*.mov 2>/dev/null | wc -l)/$total clips in $CACHE"
 	;;
 *)
 	sed -n '3,6p' "$0" | sed 's/^# *//' >&2
