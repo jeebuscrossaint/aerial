@@ -75,7 +75,7 @@ play() {
 	# --no-config: the user's mpv setup (uosc, osd) has no place here. Any key,
 	# click or mouse movement quits with QUIT, which ends the loop below.
 	mpv --no-config --really-quiet --no-audio --fullscreen --wayland-app-id=aerial \
-		--hwdec=auto-safe --panscan=1.0 --cursor-autohide=always --osd-level=0 \
+		--hwdec=vaapi --panscan=1.0 --cursor-autohide=always --osd-level=0 \
 		--stop-screensaver=no --no-input-default-bindings \
 		--input-conf="$SHARE/input.conf" --script="$SHARE/aerial.lua" \
 		--tls-verify=yes --tls-ca-file="$CA" "$src"

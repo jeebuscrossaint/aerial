@@ -91,7 +91,10 @@ impl Player {
 			}
 			for (k, v) in [
 				("vo", "libmpv"),
-				("hwdec", "auto-safe"),
+				// Intel only. auto-safe settles on NVIDIA's nvdec on a hybrid laptop,
+				// which wakes the suspended dGPU: ~2 s before the first frame, plus
+				// its power draw. Without the VAAPI driver this decodes in software.
+				("hwdec", "vaapi"),
 				("aid", "no"),
 				("loop-file", "inf"),
 				("panscan", "1.0"),
