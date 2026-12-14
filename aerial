@@ -1,0 +1,104 @@
+#!/bin/sh
+# aerial — Apple TV aerial videos as an idle screensaver on Hyprland.
+#
+#   aerial start      play aerials fullscreen until stopped (hypridle on-timeout)
+#   aerial stop       stop playing (hypridle on-resume)
+#   aerial fetch [N]  download N more videos for offline use (default 4)
+#
+# Day clips play from 07:00 to 19:00, night clips otherwise, and none repeats
+# until every clip of that kind has played. A cached clip plays from disk;
+# otherwise it streams from Apple and is saved for next time, keeping at most
+# AERIAL_CACHE_MAX clips.
+#
+# Apple serves these from a chain that ends at Apple Root CA, which is not in
+# the system trust store, so every download is verified against that root
+# (apple-root-ca.pem, SHA-256 B0:B1:73:0E:...:F0:24) rather than unverified.
+
+set -u
+
+URL=https://sylvan.apple.com/Aerials/2x/Videos
+CACHE_MAX=${AERIAL_CACHE_MAX:-8}
+CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/aerial
+STATE=${XDG_STATE_HOME:-$HOME/.local/state}/aerial
+RUN=${XDG_RUNTIME_DIR:-/tmp}/aerial.pid
+
+here=$(dirname "$(readlink -f "$0")")
+for d in "$here" "$here/../share/aerial"; do
+	[ -f "$d/videos.txt" ] && SHARE=$d && break
+done
+: "${SHARE:?aerial: videos.txt not found beside the script or in ../share/aerial}"
+CA=$SHARE/apple-root-ca.pem
+mkdir -p "$CACHE" "$STATE"
+
+# next -> a clip name for the current time of day, never repeating one until
+# all of that kind have played.
+next() {
+	h=$(date +%-H)
+	if [ "$h" -ge 7 ] && [ "$h" -lt 19 ]; then kind=day; else kind=night; fi
+	played=$STATE/played-$kind
+	touch "$played"
+	left=$(awk -v k="$kind" '$1 == k { print $2 }' "$SHARE/videos.txt" | grep -vxF -f "$played")
+	if [ -z "$left" ]; then
+		: >"$played"
+		left=$(awk -v k="$kind" '$1 == k { print $2 }' "$SHARE/videos.txt")
+	fi
+	clip=$(printf '%s\n' "$left" | shuf -n 1)
+	echo "$clip" >>"$played"
+	echo "$clip"
+}
+
+# save <clip>: download into the cache, then trim it to CACHE_MAX clips.
+save() {
+	[ -f "$CACHE/$1" ] && return
+	curl -sfL --cacert "$CA" -o "$CACHE/$1.part" "$URL/$1" && mv "$CACHE/$1.part" "$CACHE/$1"
+	rm -f "$CACHE/$1.part"
+	ls -t "$CACHE"/*.mov 2>/dev/null | tail -n +$((CACHE_MAX + 1)) | xargs -r rm -f
+}
+
+play() {
+	clip=$(next)
+	if [ -f "$CACHE/$clip" ]; then
+		src=$CACHE/$clip
+	else
+		src=$URL/$clip
+		save "$clip" &
+	fi
+	# --no-config: the user's mpv setup (uosc, osd) has no place here.
+	mpv --no-config --really-quiet --no-audio --fullscreen --wayland-app-id=aerial \
+		--hwdec=auto-safe --panscan=1.0 --cursor-autohide=always --osd-level=0 \
+		--no-input-default-bindings --input-vo-keyboard=no --stop-screensaver=no \
+		--tls-verify=yes --tls-ca-file="$CA" "$src"
+}
+
+case ${1:-} in
+start)
+	[ -f "$RUN" ] && kill -0 "$(cat "$RUN")" 2>/dev/null && exit 0
+	(
+		trap 'exit 0' TERM
+		while :; do play; done
+	) &
+	echo $! >"$RUN"
+	;;
+stop)
+	[ -f "$RUN" ] || exit 0
+	pid=$(cat "$RUN")
+	rm -f "$RUN"
+	pkill -TERM -P "$pid" 2>/dev/null
+	kill "$pid" 2>/dev/null
+	exit 0
+	;;
+fetch)
+	n=${2:-4}
+	i=0
+	while [ "$i" -lt "$n" ]; do
+		clip=$(next)
+		echo "aerial: $clip"
+		save "$clip"
+		i=$((i + 1))
+	done
+	;;
+*)
+	sed -n '3,6p' "$0" | sed 's/^# *//' >&2
+	exit 2
+	;;
+esac
