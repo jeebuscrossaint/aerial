@@ -61,6 +61,7 @@ fn main() {
 		Some("lock") => lock(&d),
 		Some("fetch") => fetch(&d, args.get(1).map(String::as_str)),
 		Some("__loop") => run_loop(&d),
+		Some("__next") => source(&d).map(|src| println!("{src}")),
 		_ => {
 			eprint!("{USAGE}");
 			exit(2)
@@ -147,15 +148,21 @@ fn next(d: &Dirs, kind: &str, pool: &[&'static str]) -> io::Result<&'static str>
 	Ok(clip)
 }
 
-/// Plays one clip to its end; returns mpv's exit code.
-fn play(d: &Dirs) -> io::Result<Option<i32>> {
+/// The next clip to play: a cached path, or Apple's URL when none is cached.
+fn source(d: &Dirs) -> io::Result<String> {
 	let k = kind();
 	let pool = cached_of(d, k);
-	let src = if pool.is_empty() {
+	Ok(if pool.is_empty() {
 		format!("{URL}/{}", next(d, k, &all_of(k))?)
 	} else {
 		d.cache.join(next(d, k, &pool)?).to_string_lossy().into_owned()
-	};
+	})
+}
+
+/// Plays clips until the viewer stops it; returns mpv's exit code. aerial.lua
+/// queues each next clip through `__next`, so one window lasts the session.
+fn play(d: &Dirs) -> io::Result<Option<i32>> {
+	let src = source(d)?;
 	let input = share(d, "input.conf", INPUT_CONF)?;
 	let script = share(d, "aerial.lua", SCRIPT)?;
 	let ca = share(d, "apple-root-ca.pem", CA)?;
@@ -169,6 +176,7 @@ fn play(d: &Dirs) -> io::Result<Option<i32>> {
 		.args(["--stop-screensaver=no", "--no-input-default-bindings", "--input-terminal=no"])
 		.arg(format!("--input-conf={}", input.display()))
 		.arg(format!("--script={}", script.display()))
+		.arg(format!("--script-opts-append=aerial-exe={}", env::current_exe()?.display()))
 		.arg("--tls-verify=yes")
 		.arg(format!("--tls-ca-file={}", ca.display()))
 		.arg(src)
