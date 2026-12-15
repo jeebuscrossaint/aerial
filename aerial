@@ -74,8 +74,10 @@ play() {
 	fi
 	# --no-config: the user's mpv setup (uosc, osd) has no place here. Any key,
 	# click or mouse movement quits with QUIT, which ends the loop below.
+	# --gpu-api=opengl: Vulkan enumerates every GPU, waking the suspended
+	# NVIDIA dGPU for ~3 s before the window appears; EGL stays on the Intel GPU.
 	mpv --no-config --really-quiet --no-audio --fullscreen --wayland-app-id=aerial \
-		--hwdec=vaapi --panscan=1.0 --cursor-autohide=always --osd-level=0 \
+		--gpu-api=opengl --hwdec=vaapi --panscan=1.0 --cursor-autohide=always --osd-level=0 \
 		--stop-screensaver=no --no-input-default-bindings \
 		--input-conf="$SHARE/input.conf" --script="$SHARE/aerial.lua" \
 		--tls-verify=yes --tls-ca-file="$CA" "$src"
