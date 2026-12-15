@@ -5,7 +5,8 @@ Day clips from 07:00 to 19:00, night clips after, no repeats until all of a kind
 have played. Any key or click stops it.
 
 ```sh
-make install            # to ~/.local; PREFIX=/usr/local for system-wide
+make install            # the script and its data, to ~/.local; PREFIX=/usr/local for system-wide
+cargo install --path lock   # aerial-lock, to ~/.cargo/bin
 aerial fetch            # download all 78 clips (~25 GB); `aerial fetch 10` for fewer
 aerial start            # try it; any key or click stops it
 aerial lock             # lock the screen with an aerial playing behind the clock
