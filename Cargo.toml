@@ -1,10 +1,11 @@
 [package]
-name = "aerial-lock"
+name = "aerial"
 version = "0.1.0"
 edition = "2024"
 
 [dependencies]
 chrono = "0.4.46"
+libc = "0.2"
 femtovg = "0.29.1"
 glow = "0.18.0"
 khronos-egl = { version = "6.0.0", features = ["dynamic"] }

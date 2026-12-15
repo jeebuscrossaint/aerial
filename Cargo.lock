@@ -3,13 +3,14 @@
 version = 4
 
 [[package]]
-name = "aerial-lock"
+name = "aerial"
 version = "0.1.0"
 dependencies = [
  "chrono",
  "femtovg",
  "glow",
  "khronos-egl",
+ "libc",
  "pam-client",
  "smithay-client-toolkit",
  "wayland-client",

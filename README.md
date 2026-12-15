@@ -5,8 +5,7 @@ Day clips from 07:00 to 19:00, night clips after, no repeats until all of a kind
 have played. Any key or click stops it.
 
 ```sh
-make install            # the script and its data, to ~/.local; PREFIX=/usr/local for system-wide
-cargo install --path lock   # aerial-lock, to ~/.cargo/bin
+cargo install --path .  # aerial and aerial-lock, to ~/.cargo/bin
 aerial fetch            # download all 78 clips (~25 GB); `aerial fetch 10` for fewer
 aerial start            # try it; any key or click stops it
 aerial lock             # lock the screen with an aerial playing behind the clock
@@ -37,8 +36,8 @@ listener {
 
 ## aerial-lock
 
-`aerial lock` runs `aerial-lock`, a macOS-style screen locker (Rust, in
-`lock/`) that plays the clip inside the lock itself: date, big clock, name and
+`aerial lock` runs `aerial-lock`, a macOS-style screen locker (in
+`src/bin/aerial-lock/`) that plays the clip inside the lock itself: date, big clock, name and
 a password pill over the video. It locks through ext-session-lock-v1, so the
 compositor keeps the session locked if it ever dies, and only a PAM success
 unlocks (the `hyprlock` PAM service). Point hypridle's `lock_cmd` at it:
@@ -49,7 +48,9 @@ general {
 }
 ```
 
-Building it needs Rust, libmpv, PAM and SF Pro (`apple-fonts`).
+Building needs Rust, libmpv, PAM and SF Pro (`apple-fonts`); running needs
+`mpv` and `curl`. The video list, input bindings, mpv script and Apple's root
+certificate are built into `aerial`.
 
 ## Notes
 
